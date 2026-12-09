@@ -1,0 +1,19 @@
+{
+  "base_version": 1,
+  "reason": "导师反馈：结果页数字太多，先讲结论再讲代价；补充一页限制",
+  "edits": [
+    {"op": "set_title", "slide": 6, "text": "主结果：F1 提升 7.4 个点"},
+    {"op": "set_bullets", "slide": 6,
+     "bullets": ["Our method achieves 81.9 F1 on ARC.", "Latency drops from 186 ms to 163 ms."]},
+    {"op": "set_notes", "slide": 6,
+     "text": "先讲 F1 提升，再讲延迟代价，最后提醒门控只增加 11 ms。"},
+    {"op": "replace_text", "slide": 7, "find": "only test English", "replace": "only evaluate English questions"},
+    {"op": "insert_slide_after", "slide": 7,
+     "slide_spec": {"role": "discussion",
+                    "title": "限制：只在英文科学问答上验证",
+                    "bullets": ["A limitation is that we only test English questions.",
+                                "Future work should study multilingual retrieval."],
+                    "notes": "主动说明边界，避免评审追问。"}},
+    {"op": "delete_slide", "slide": 9}
+  ]
+}

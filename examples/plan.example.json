@@ -1,0 +1,61 @@
+{
+  "schema": "academic-deck/plan@1",
+  "deck_title": "Attention-Guided Retrieval for Scientific Question Answering",
+  "subtitle": "Alice Example, Bob Sample · University of Testing",
+  "audience": "课题组组会",
+  "language": "en",
+  "slide_count": 4,
+  "slides": [
+    {
+      "role": "title",
+      "title": "Attention-Guided Retrieval for Scientific Question Answering",
+      "subtitle": "Alice Example, Bob Sample · University of Testing",
+      "bullets": [],
+      "notes": "开场：这篇工作要解决检索增强模型把无关段落抄进答案的问题。",
+      "layout_hint": "title"
+    },
+    {
+      "role": "gap",
+      "title": "现有检索器把所有段落等同看待，噪声因此进入答案",
+      "bullets": [
+        "Existing retrieval pipelines treat all passages equally.",
+        "However, the noise problem remains poorly understood."
+      ],
+      "notes": "先说现象，再说为什么现有方法没有解决。",
+      "layout_hint": "content",
+      "evidence": [
+        {"page": 2, "quote": "Existing retrieval pipelines treat all passages equally, which introduces noise."},
+        {"page": 3, "quote": "However, the noise problem remains poorly understood."}
+      ]
+    },
+    {
+      "role": "method",
+      "title": "两阶段门控：先召回 128 段，再精选 24 段",
+      "bullets": [
+        "Bi-encoder retriever 召回 128 个候选段落",
+        "Cross-attention gate 精选 top-24 段落"
+      ],
+      "figure": {"label": "Figure 1", "page": 3},
+      "notes": "沿箭头讲流程，强调门控不需要额外参数。",
+      "layout_hint": "figure_right",
+      "evidence": [
+        {"page": 4, "quote": "The gate selects the top-24 passages out of 128."}
+      ]
+    },
+    {
+      "role": "result",
+      "title": "F1 从 74.5 提升到 81.9，延迟下降 12%",
+      "bullets": [
+        "Our method achieves 81.9 F1 on ARC, 2.4 points above FiD.",
+        "Latency drops from 186 ms to 163 ms, a 12% reduction."
+      ],
+      "figure": {"label": "Figure 2", "page": 6},
+      "notes": "先给主结果，再解释代价：门控带来 11 ms 开销。",
+      "layout_hint": "figure_right",
+      "evidence": [
+        {"page": 8, "quote": "Our method achieves 81.9 F1 on ARC, 2.4 points above FiD."},
+        {"page": 8, "quote": "Latency drops from 186 ms to 163 ms, a 12% reduction."}
+      ]
+    }
+  ]
+}

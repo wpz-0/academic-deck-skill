@@ -1,0 +1,27 @@
+{
+  "case_id": "example-case-001",
+  "title": "组会汇报：10 分钟讲清一篇论文",
+  "task": "用给定模板把论文整理成 8 页汇报，每页一个主张，保留图表与证据定位。",
+  "constraints": {
+    "slide_count": 8,
+    "audience": "课题组组会",
+    "language": "zh",
+    "template": "template.pptx",
+    "duration_min": 10
+  },
+  "output_contract": [
+    "case_id",
+    "status",
+    "deck",
+    "pdf",
+    "previews",
+    "slides",
+    "evidence_map",
+    "verification",
+    "uncertainty"
+  ],
+  "materials": {
+    "paper": "reference/paper.pdf",
+    "template": "template.pptx"
+  }
+}
