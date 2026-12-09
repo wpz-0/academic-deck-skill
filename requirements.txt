@@ -1,0 +1,4 @@
+python-pptx>=1.0
+pymupdf>=1.23
+Pillow>=9.0
+lxml>=4.9
