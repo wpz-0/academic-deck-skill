@@ -382,7 +382,7 @@ def plan_to_markdown(plan: dict) -> str:
     lines = [f"# deck plan — {plan.get('deck_title','')}", "",
              f"audience: {plan.get('audience')} | slides: {plan.get('slide_count')} | "
              f"language: {plan.get('language')}", ""]
-    for i, s in enumerate(plan.get("Slides") or [], 1):
+    for i, s in enumerate(plan.get("slides") or [], 1):
         lines.append(f"## {i}. [{s.get('role')}] {s.get('title','')}")
         for b in s.get("bullets") or []:
             lines.append(f"- {b}")
