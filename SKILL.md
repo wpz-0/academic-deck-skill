@@ -5,9 +5,9 @@ description: Turn a research paper (PDF) or research material into an editable a
 
 # academic-deck — 学术汇报生成与编辑
 
-把一篇论文（或研究材料）变成**可编辑、可追溯、可复核**的学术演示稿。核心不是“把段落塞进文本框”，而是：
+把一篇论文（或研究材料）变成**可编辑、可追溯、可复核**的学术演示稿。核心不是"把段落塞进文本框"，而是：
 
-1. **每页一个主张**（claim-first），标题写结论而不是写“实验结果”；
+1. **每页一个主张**（claim-first），标题写结论而不是写"实验结果"；
 2. **每个数字都能回到原文**（页级证据映射 + 数字核验）；
 3. **模板母版不被破坏**（只在幻灯片上做覆盖，绝不改 master/layout）；
 4. **导出后不塌版**（真实 PDF/PNG 渲染检查 + 几何/字体/裁切校验）；
@@ -16,7 +16,7 @@ description: Turn a research paper (PDF) or research material into an editable a
 ## 0. 何时使用
 
 - 输入：论文 PDF、`case.json`（可能含 `constraints`、`output_contract`）、`task.md`、可选 `.pptx` 母版或起始稿。
-- 输出：`deck.pptx`（可编辑）、`deck.pdf` + `preview/*.png`（渲染件）、`plan.json/md`（页级计划）、`VERIFICATION.md`（事实核验）、`result.json`（结构化结果，含 `case_id` 与 output_contract 字段）、`RESULT.md`。
+- 输出：`deck.pptx`（可编辑）、`deck.pdf` + `preview/*.png`（渲染件；无 LibreOffice 时由内置 PyMuPDF 渲染器按 pptx 同一坐标重绘，标注 `fallback`）、`plan.json/md`（页级计划）、`VERIFICATION.md`（事实核验）、`result.json`（结构化结果，含 `case_id` 与 output_contract 字段）、`RESULT.md`。
 - 不适用：需要从零撰写论文、需要重新计算实验数据、需要纯设计类海报（无科学内容）。
 
 ## 1. 一分钟跑通（优先用这条）
@@ -44,7 +44,7 @@ python /skills/weekly-skill/scripts/run.py \
 5. **自查**（1 次）：读 `/app/output/VERIFICATION.md` 与 `/app/output/RESULT.md`；若 `status` 为 `partial`，按第 7 节处理或写清限制。
 6. **如需修改**（可选）：写 `/app/work/edits.json`，用 `--revise` 生成 v2 与 `CHANGES.md`。
 
-如果时间/请求紧张，直接跑第 1 节的一条命令即可，它会写出诚实的 `partial` 结果而不是空手而归。
+如果时间/请求紧张，直接跑第 1 节的一条命令即可，它会写出诚实的结果而不是空手而归。
 
 ## 3. 计划文件（plan.json）结构
 
@@ -76,12 +76,12 @@ python /skills/weekly-skill/scripts/run.py \
 - `figure.label` / `table.label` 必须来自 `source.json` 里真实存在的标签（如 `Figure 3`、`Table 2`），否则会被自动丢弃。
 - 每页 `evidence` 至少 1 条；`quote` 必须是原文逐字片段（可截断，不要改写数字）。
 
-## 4. 内容规则（直接决定“实际效果”得分）
+## 4. 内容规则（直接决定"实际效果"得分）
 
 **取舍**
 - 页数严格遵守 `constraints.slide_count`（如 8 页就是 8 页，含标题页与结论页）。
 - 每页 2–4 个要点；单条要点 ≤ 190 字符，超长在子句处截断并加 `…`。
-- 一页只讲一件事：结果页用“结论 + 证据”，方法页用“步骤/结构 + 关键设定”。
+- 一页只讲一件事：结果页用"结论 + 证据"，方法页用"步骤/结构 + 关键设定"。
 - 页序：背景 → 问题/缺口 → 方法 → 设置 → 结果（按论文图序）→ 讨论/限制 → 结论。
 
 **标题**
@@ -89,7 +89,7 @@ python /skills/weekly-skill/scripts/run.py \
 - 标题不要与要点逐字重复（生成器会自动剔除重复项）。
 
 **数字与引用**
-- 数字、单位、百分比必须与原文逐字一致；需要取整时保留原文精度，或在要点中写“约”。
+- 数字、单位、百分比必须与原文逐字一致；需要取整时保留原文精度，或在要点中写"约"。
 - 图表编号、表编号、`[n]` 引用必须真实存在；核验脚本会逐项检查并在 `VERIFICATION.md` 列出未找到项。
 - 不确定的数字宁可删除，也不要编造。
 
@@ -121,11 +121,12 @@ python /skills/weekly-skill/scripts/run.py \
 |---|---|
 | 找不到 PDF | `status=failed`，写明需要 `paper.pdf` 或 `reference/paper.pdf` |
 | PDF 无图 / 图为位图 | 只引用原图不重绘；矢量图按图注区域裁切；在 `uncertainty` 标注裁切风险 |
-| 模板缺失 | 使用内置排版，`uncertainty` 说明“未提供母版” |
+| 模板缺失 | 使用内置排版，`uncertainty` 说明"未提供母版" |
 | 模板槽位不足 | 用文本框补位，保持页边距与字号层级，不改母版 |
 | 字体缺失 | 回退字体并记录；导出后检查 PDF 字体 |
 | 页数超限 | 按页数裁剪要点，溢出要点移入备注并在 `slides[].overflow_moved_to_notes` 标记 |
-| 导出失败 | 记录错误，生成 `preview_approx/`（PIL 近似预览，明确标注“非真实导出”），`status=partial` |
+| 导出失败（无 LibreOffice） | 用内置 PyMuPDF 渲染器按 pptx 坐标重绘同版式 PDF，`status` 仍可为 `complete`，`render.status=fallback` 并在 `uncertainty` 说明非 Office 导出 |
+| PDF 渲染也不可用 | 记录错误，生成 `preview_approx/`（PIL 近似预览，明确标注"非真实导出"），`status=partial` |
 | 某页构建异常 | 跳过该页继续生成其余页，错误记入 `stages_failed` |
 | 证据定位失败 | 保留引用但标记 `resolved=false`，在 `uncertainty` 汇总 |
 
@@ -149,7 +150,7 @@ scripts/deckkit/source.py    PDF 解析：正文、图注、图区域、表格�
 scripts/deckkit/plan.py      页级规划器（启发式）+ 计划校验
 scripts/deckkit/build.py     按模板/内置版式生成 pptx，含文本测量与溢出处理
 scripts/deckkit/verify.py    数字/图表/引用核验
-scripts/deckkit/render.py    LibreOffice 导出、PNG 预览、几何与字体检查、近似预览兜底
+scripts/deckkit/render.py    LibreOffice 导出、PNG 预览、几何/字体/裁切检查、无 Office 时的内置 PDF 渲染兑底
 scripts/deckkit/deckops.py   起始稿适配、局部编辑、复制/删除/移动页（不改母版）
 scripts/deckkit/result.py    契约感知的 result.json 生成
 references/page-grammar.md   页面叙事语法与页序规则
@@ -159,4 +160,4 @@ references/output-contract.md 输出契约说明
 examples/                    case / plan / edits 示例（均为示意，非正式答案）
 ```
 
-依赖：`python-pptx`、`pymupdf`、`Pillow`、`lxml`；导出需要 LibreOffice（缺失时自动降级为近似预览）。安装见 `README.md`。
+依赖：`python-pptx`、`pymupdf`、`Pillow`、`lxml`；导出优先使用 LibreOffice，缺失时由内置 PyMuPDF 渲染器按同一坐标生成 PDF 并标注 `fallback`。安装见 `README.md`。
