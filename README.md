@@ -14,7 +14,7 @@
 
 ```bash
 pip install -r requirements.txt
-# 导出 PDF 需要 LibreOffice（可选，缺失时自动降级为近似预览）
+# 可选：有 LibreOffice 时优先用它导出 PDF；没有则用内置渲染器，同样产出 PDF
 sudo apt-get install -y libreoffice-impress
 ```
 
@@ -67,9 +67,9 @@ python scripts/run.py --input /input --work /app/work --out /app/output --revise
 ```
 /app/output/
 ├── deck.pptx          # 可编辑演示稿（含备注）
-├── deck.pdf           # 真实导出（有 LibreOffice 时）
+├── deck.pdf           # 有 LibreOffice 时为真实导出；否则由内置渲染器按同一坐标重绘（标注 fallback）
 ├── preview/*.png      # 逐页预览
-├── preview_approx/    # 仅在无 LibreOffice 时生成，标注为近似
+├── preview_approx/    # 仅当 PDF 渲染也不可用时生成，标注为近似
 ├── plan.json / plan.md
 ├── VERIFICATION.md    # 数字与引用核验
 ├── CHANGES.md         # 有修改时生成
@@ -85,11 +85,12 @@ python scripts/run.py --input /input --work /app/work --out /app/output --revise
 | pymupdf | PDF 文本/图/表提取、PDF 转图 | 无法运行（必需） |
 | Pillow | 图片尺寸、近似预览 | 跳过近似预览 |
 | lxml | 段落格式克隆 | 随 python-pptx 安装 |
-| LibreOffice | 导出 PDF | 降级为 PIL 近似预览，`status=partial` |
+| LibreOffice | 导出 PDF | 由内置 PyMuPDF 渲染器按 pptx 坐标重绘，仍产出真实 PDF，`render.status=fallback` |
+| 系统字体文件 | 渲染器精确测量 | 回退到 MuPDF 内置 CJK 字体，字距略宽 |
 
 ## 已知问题
 
-- 图形区域按“图注上方的空白带”估算，复杂双栏排版可能裁到少量正文边缘（`sources.figures[].method=clip`）。
+- 图形区域按"图注上方的空白带"估算，复杂双栏排版可能裁到少量正文边缘（`sources.figures[].method=clip`）。
 - 启发式规划器不做语义润色，标题可能偏长；建议用 `--plan` 提供改写后的计划。
 - 扫描版 PDF（无文本层）需要先 OCR；本 Skill 不内置 OCR，会在 `uncertainty` 提示。
 - 中文字体缺失时会回退到可用字体，字形与模板可能有差异。
