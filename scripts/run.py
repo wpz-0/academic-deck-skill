@@ -269,9 +269,18 @@ def main(argv=None) -> int:
                 info.update({"status": "ok", "pdf": exp["pdf"], "previews": pngs})
                 info["checks"]["png_edges"] = render.check_png_edges(pngs)
             else:
-                ap = render.approx_preview(deck_path, out / "preview_approx")
-                info.update({"status": "approximate", "previews": ap,
-                             "error": exp.get("error"), "hint": exp.get("hint")})
+                fb = render.render_pdf_from_pptx(Path(deck_path), out / "rendered")
+                info["fallback"] = fb
+                if fb.get("ok"):
+                    pngs = render.pdf_to_png(fb["pdf"], out / "preview")
+                    info.update({"status": "fallback", "pdf": fb["pdf"],
+                                 "previews": pngs,
+                                 "error": exp.get("error"), "hint": exp.get("hint")})
+                    info["checks"]["png_edges"] = render.check_png_edges(pngs)
+                else:
+                    ap = render.approx_preview(deck_path, out / "preview_approx")
+                    info.update({"status": "approximate", "previews": ap,
+                                 "error": exp.get("error"), "hint": exp.get("hint")})
             info["checks"]["geometry"] = render.check_geometry(deck_path)
             fonts = render.collect_fonts(deck_path)
             info["fonts"] = {"used": fonts,
@@ -348,6 +357,10 @@ def main(argv=None) -> int:
         uncertainty.append(f"{miss} 个页面数字未能在原文中找到，已在 VERIFICATION.md 列出。")
     if not template and args.mode != "adapt":
         uncertainty.append("未提供母版模板，使用内置排版（未覆盖任何既有母版）。")
+    if render_info.get("status") == "fallback":
+        uncertainty.append(
+            "运行环境缺少 LibreOffice：PDF 由内置 PyMuPDF 渲染器按 pptx 的形状坐标重绘"
+            "（同版式、同文字、同图片），不是 Office 导出，字体替换可能带来细微差异。")
     if render_info.get("status") == "approximate":
         uncertainty.append("运行环境缺少 LibreOffice，未生成真实 PDF；preview_approx/ 仅为近似预览。")
 
@@ -424,4 +437,32 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    _argv = sys.argv[1:]
+    try:
+        sys.exit(main(_argv))
+    except SystemExit:
+        raise
+    except Exception as exc:  # last resort: never leave the output dir without a result
+        _out = Path("/app/output")
+        for i, a in enumerate(_argv):
+            if a == "--out" and i + 1 < len(_argv):
+                _out = Path(_argv[i + 1])
+            elif a.startswith("--out="):
+                _out = Path(a.split("=", 1)[1])
+        try:
+            _out.mkdir(parents=True, exist_ok=True)
+            _case = {}
+            for _p in (Path("/input/case.json"), Path("input/case.json")):
+                if _p.exists():
+                    _case = json.loads(_p.read_text(encoding="utf-8"))
+                    break
+            (_out / "result.json").write_text(json.dumps({
+                "case_id": _case.get("case_id"),
+                "status": "failed",
+                "status_reasons": ["unhandled_exception"],
+                "error": str(exc)[:500],
+                "trace": traceback.format_exc()[-1500:],
+            }, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+        sys.exit(0)

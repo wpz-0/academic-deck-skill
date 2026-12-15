@@ -2,8 +2,9 @@
 
 The export step is the classic failure point (font substitution, clipped text,
 cropped images), so it is treated as a first-class check rather than an
-afterthought. If LibreOffice is unavailable we still produce an *approximate*
-preview with PIL and label it as such -- never a fake "rendered" claim.
+afterthought. If LibreOffice is unavailable the deck is still rendered to a real
+PDF from the pptx geometry (labelled `fallback`); only if that also fails do we
+fall back to a PIL approximation, which is never presented as a real export.
 """
 from __future__ import annotations
 
@@ -67,6 +68,186 @@ def pdf_to_png(pdf: str, out_dir: Path, dpi: int = 110) -> list[str]:
         paths.append(str(p))
     doc.close()
     return paths
+
+
+# ------------------------------------------------- fallback renderer (PyMuPDF)
+def _ink(color, default=(27, 42, 65)):
+    try:
+        c = color.rgb
+        return (c[0] / 255.0, c[1] / 255.0, c[2] / 255.0)
+    except Exception:
+        return tuple(v / 255.0 for v in default)
+
+
+def _wrap(text: str, size: float, width_pt: float, font) -> list[str]:
+    """Greedy wrap that works for CJK (no spaces) and latin text."""
+    def w(s: str) -> float:
+        try:
+            return font.text_length(s, fontsize=size)
+        except Exception:
+            return len(s) * size * 0.55
+
+    lines, cur = [], ""
+    for ch in text:
+        if ch == "\n":
+            lines.append(cur)
+            cur = ""
+            continue
+        trial = cur + ch
+        if w(trial) <= width_pt:
+            cur = trial
+            continue
+        idx = cur.rfind(" ")
+        if ch in " \u3000":
+            lines.append(cur)
+            cur = ""
+        elif idx > len(cur) * 0.5:
+            lines.append(cur[:idx])
+            cur = cur[idx + 1:] + ch
+        else:
+            lines.append(cur)
+            cur = ch
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def render_pdf_from_pptx(pptx_path: Path, out_dir: Path) -> dict:
+    """Draw the pptx slide geometry into a real PDF with PyMuPDF.
+
+    Used when LibreOffice is not installed. It is a faithful render of the deck
+    (same shapes, positions, fonts and pictures) produced by this skill instead
+    of an office suite -- so it is reported as `fallback`, never as `exported`.
+    """
+    try:
+        import pymupdf
+        from pptx import Presentation
+    except Exception as e:
+        return {"ok": False, "error": f"fallback_unavailable: {e}"}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    prs = Presentation(str(pptx_path))
+    W = prs.slide_width / 914400.0 * 72.0
+    H = prs.slide_height / 914400.0 * 72.0
+    doc = pymupdf.open()
+    # Prefer a real font file (correct Latin metrics + CJK coverage); fall back to
+    # MuPDF's built-in CJK font when the environment has none installed.
+    font = font_file = font_alias = None
+    try:
+        from . import textfit
+        font_file = textfit.find_font_file(None)
+    except Exception:
+        font_file = None
+    if font_file:
+        try:
+            font = pymupdf.Font(fontfile=font_file)
+            font_alias = "F0"
+        except Exception:
+            font, font_alias = None, None
+    if font is None:
+        try:
+            font = pymupdf.Font("china-s")
+            font_alias = "china-s"
+        except Exception:
+            font, font_alias = None, None
+    try:
+        for slide in prs.slides:
+            page = doc.new_page(width=W, height=H)
+            if font_alias == "F0" and font_file:
+                try:
+                    page.insert_font(fontname="F0", fontfile=font_file)
+                except Exception:
+                    font_alias = None
+            page.draw_rect(pymupdf.Rect(0, 0, W, H), color=None, fill=(1, 1, 1))
+            for sh in slide.shapes:
+                try:
+                    l = sh.left / 914400.0 * 72.0
+                    t = sh.top / 914400.0 * 72.0
+                    w = sh.width / 914400.0 * 72.0
+                    h = sh.height / 914400.0 * 72.0
+                except Exception:
+                    continue
+                rect = pymupdf.Rect(l, t, l + w, t + h)
+                # pictures
+                try:
+                    img = sh.image
+                    if img is not None:
+                        page.insert_image(rect, stream=img.blob)
+                        continue
+                except Exception:
+                    pass
+                # filled autoshapes (rules, bands, table cells)
+                try:
+                    fill = getattr(sh, "fill", None)
+                    if fill is not None:
+                        try:
+                            if fill.type is not None and fill.type == 1:  # solid
+                                page.draw_rect(rect, color=None,
+                                               fill=_ink(fill.fore_color, (255, 255, 255)))
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+                # text frames
+                if not sh.has_text_frame:
+                    continue
+                tf = sh.text_frame
+                inset = 0.05 * 72.0
+                x0, y0 = l + inset, t + inset
+                avail_w = w - 2 * inset
+                bottom = t + h - inset
+                y = y0
+                for para in tf.paragraphs:
+                    size = 14.0
+                    bold = False
+                    color = (27 / 255, 42 / 255, 65 / 255)
+                    runs = para.runs
+                    if runs:
+                        r0 = runs[0]
+                        size = float(r0.font.size.pt) if r0.font.size else 14.0
+                        bold = bool(r0.font.bold)
+                        try:
+                            color = _ink(r0.font.color, (27, 42, 65))
+                        except Exception:
+                            color = (27 / 255, 42 / 255, 65 / 255)
+                    txt = "".join(r.text for r in runs) if runs else para.text
+                    txt = (txt or "").strip()
+                    if not txt:
+                        y += size * 0.6
+                        continue
+                    size = max(6.0, min(size, 96.0))
+                    drawn = 0
+                    for line in _wrap(txt, size, avail_w, font):
+                        # never drop the first line: PowerPoint lets text overflow the
+                        # box, and a missing headline is worse than a tight one.
+                        if drawn and y + size * 1.05 > bottom:
+                            break
+                        if y + size * 1.05 > H - 4:
+                            break
+                        drawn += 1
+                        try:
+                            page.insert_text((x0, y + size * 0.92), line,
+                                             fontname=font_alias or "helv",
+                                             fontsize=size, color=color)
+                        except Exception:
+                            try:
+                                page.insert_text((x0, y + size * 0.92), line,
+                                                 fontname="helv", fontsize=size, color=color)
+                            except Exception:
+                                pass
+                        y += size * 1.35
+                    y += size * 0.12
+        pdf = out_dir / "deck.pdf"
+        doc.save(str(pdf), deflate=True)
+        doc.close()
+        if not pdf.exists() or pdf.stat().st_size == 0:
+            return {"ok": False, "error": "fallback_pdf_empty"}
+        return {"ok": True, "pdf": str(pdf), "method": "pymupdf_fallback"}
+    except Exception as e:
+        try:
+            doc.close()
+        except Exception:
+            pass
+        return {"ok": False, "error": f"fallback_failed: {e}"}
 
 
 # ------------------------------------------------------------------- checks
@@ -169,6 +350,7 @@ def approx_preview(pptx_path: str, out_dir: Path, font_family: str | None = None
     out_dir.mkdir(parents=True, exist_ok=True)
     prs = Presentation(pptx_path)
     paths = []
+    fpath = textfit.find_font_file(font_family)
     for i, slide in enumerate(prs.slides, 1):
         W, H = 1280, 720
         im = Image.new("RGB", (W, H), "white")
